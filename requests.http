@@ -1,0 +1,24 @@
+### Health Check
+GET http://localhost:8080/health
+
+###
+
+### Get Menu
+GET http://localhost:8080/menu
+
+###
+
+### Get One Dish
+GET http://localhost:8080/menu/d1
+
+###
+
+### Create Order
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+    "dish_ids": ["d1", "d2"],
+    "area": "Piassa",
+    "phone": "0912345678"
+}
