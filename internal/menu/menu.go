@@ -21,9 +21,3 @@ type DishReader interface {
 	All() ([]Dish, error)
 	ByID(id string) (Dish, error)
 }
-
-
-
-
-
-

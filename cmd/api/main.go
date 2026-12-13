@@ -1,26 +1,28 @@
 package main
 
 import (
+	"github.com/Alazar12345/addis-eats-backend/internal/menu"
+	"github.com/Alazar12345/addis-eats-backend/internal/order"
 	"log"
 	"net/http"
 	"os"
 	"time"
-	"github.com/eyasu-teshome/addis-eats-api/internal/menu"
 )
 
 type application struct {
 	logger *log.Logger
 	dishes menu.DishReader
+	orders order.OrderStore
 }
-
-
 
 func main() {
 	logger := log.New(os.Stdout, "", log.LstdFlags)
-	store := menu.NewMemoryStore()
+	menuStore := menu.NewMemoryStore()
+	orderStore := order.NewMemoryStore()
 	app := &application{
 		logger: logger,
-		dishes: store, // Satisfies DishReader interface implicitly
+		dishes: menuStore,
+		orders: orderStore, // Satisfies DishReader interface implicitly
 	}
 
 	addr := os.Getenv("API_ADDR")
