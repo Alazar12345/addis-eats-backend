@@ -1,6 +1,11 @@
 package menu
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -9,7 +14,6 @@ type memoryStore struct {
 	dishes []Dish
 }
 
-// NewMemoryStore seeds the eight initial Addis Eats dishes
 func NewMemoryStore() *memoryStore {
 	return &memoryStore{
 		dishes: []Dish{
@@ -25,11 +29,19 @@ func NewMemoryStore() *memoryStore {
 	}
 }
 
+func (s *memoryStore) ETag() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	b, _ := json.Marshal(s.dishes)
+	sum := sha256.Sum256(b)
+	return fmt.Sprintf(`"%x"`, sum[:8])
+}
+
 func (s *memoryStore) All() ([]Dish, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Return a copy to prevent concurrent mutation
 	dst := make([]Dish, len(s.dishes))
 	copy(dst, s.dishes)
 	return dst, nil
@@ -45,4 +57,83 @@ func (s *memoryStore) ByID(id string) (Dish, error) {
 		}
 	}
 	return Dish{}, ErrNotFound
+}
+
+func (s *memoryStore) Filter(q Query) ([]Dish, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.filteredLocked(q), nil
+}
+
+func (s *memoryStore) Page(q Query, page, limit int) ([]Dish, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	filtered := s.filteredLocked(q)
+	total := len(filtered)
+
+	start := (page - 1) * limit
+	if start >= total {
+		return []Dish{}, total, nil
+	}
+	end := min(start+limit, total)
+	return filtered[start:end], total, nil
+}
+
+func (s *memoryStore) CursorPage(q Query, after string, limit int) ([]Dish, string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	filtered := s.filteredLocked(q)
+	start := 0
+	if after != "" {
+		for i, d := range filtered {
+			if d.ID == after {
+				start = i + 1
+				break
+			}
+		}
+	}
+
+	if start >= len(filtered) {
+		return []Dish{}, "", nil
+	}
+
+	end := min(start+limit, len(filtered))
+	pageItems := filtered[start:end]
+
+	nextCursor := ""
+	if end < len(filtered) {
+		nextCursor = pageItems[len(pageItems)-1].ID
+	}
+	return pageItems, nextCursor, nil
+}
+
+func (s *memoryStore) filteredLocked(q Query) []Dish {
+	result := make([]Dish, 0, len(s.dishes))
+	for _, d := range s.dishes {
+		if q.Fasting != nil && d.IsFasting != *q.Fasting {
+			continue
+		}
+		result = append(result, d)
+	}
+
+	sortField := q.Sort
+	if sortField == "" {
+		sortField = "name"
+	}
+
+	slices.SortFunc(result, func(a, b Dish) int {
+		switch sortField {
+		case "price":
+			return a.PriceSantim - b.PriceSantim
+		case "-price":
+			return b.PriceSantim - a.PriceSantim
+		default:
+			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		}
+	})
+
+	return result
 }
