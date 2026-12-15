@@ -2,10 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/Alazar12345/addis-eats-backend/internal/order"
+	"github.com/Alazar12345/addis-eats-backend/internal/validator"
 )
 
 func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
@@ -20,18 +21,22 @@ func (app *application) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	created, err := app.orders.Create(in, app.dishes)
-	switch {
-	case errors.Is(err, order.ErrEmptyDishes):
-		app.badRequest(w, "dish_ids must not be empty")
-	case errors.Is(err, order.ErrDishNotFound):
-		app.notFound(w, "dish not found")
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		w.Header().Set("Location", "/v1/orders/"+created.ID)
-		writeJSON(w, http.StatusCreated, envelope{"data": created})
+	in.Normalize()
+	v := validator.New()
+	in.Validate(v)
+	if !v.Valid() {
+		app.failedValidation(w, v.Errors)
+		return
 	}
+
+	created, err := app.orders.Create(in, app.dishes)
+	if err != nil {
+		app.handleError(w, err)
+		return
+	}
+
+	w.Header().Set("Location", "/v1/orders/"+created.ID)
+	writeJSON(w, http.StatusCreated, envelope{"data": created})
 }
 
 func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
@@ -42,15 +47,13 @@ func (app *application) showOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	o, err := app.orders.ByID(id)
-	switch {
-	case errors.Is(err, order.ErrNotFound):
-		app.notFound(w, "order not found")
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, envelope{"data": o})
+	if err != nil {
+		app.handleError(w, err)
+		return
 	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{"data": o})
 }
 
 func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
@@ -69,60 +72,58 @@ func (app *application) updateOrder(w http.ResponseWriter, r *http.Request) {
 		app.badRequest(w, "malformed JSON body")
 		return
 	}
-	if in.Status == nil {
-		app.badRequest(w, "status is required")
+
+	v := validator.New()
+	in.Validate(v)
+	if !v.Valid() {
+		app.failedValidation(w, v.Errors)
 		return
 	}
 
-	nextStatus, ok := order.ParseStatus(*in.Status)
-	if !ok {
-		app.badRequest(w, "invalid status: "+*in.Status)
-		return
-	}
-
+	nextStatus, _ := order.ParseStatus(strings.TrimSpace(*in.Status))
 	updated, err := app.orders.UpdateStatus(id, nextStatus)
-	switch {
-	case errors.Is(err, order.ErrNotFound):
-		app.notFound(w, "order not found")
-	case errors.Is(err, order.ErrInvalidTransition):
-		app.conflict(w, "cannot transition order to "+*in.Status)
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, http.StatusOK, envelope{"data": updated})
+	if err != nil {
+		app.handleError(w, err)
+		return
 	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, envelope{"data": updated})
 }
 
 func (app *application) listOrders(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
+	v := validator.New()
 	filters := map[string]any{}
 	var q order.Query
 
 	if qs.Has("status") {
 		rawStatus := readString(qs, "status", "")
 		parsed, ok := order.ParseStatus(rawStatus)
-		if !ok {
-			app.badRequest(w, "invalid status: "+rawStatus)
-			return
+		v.Check(ok, "status", "must be a valid order status")
+		if ok {
+			q.Status = &parsed
+			filters["status"] = rawStatus
 		}
-		q.Status = &parsed
-		filters["status"] = rawStatus
 	}
 
 	if qs.Has("area") {
 		area := readString(qs, "area", "")
-		if !order.ValidArea(area) {
-			app.badRequest(w, "unknown delivery area: "+area)
-			return
+		v.Check(order.ValidArea(area), "area", "must be a served delivery area")
+		if order.ValidArea(area) {
+			q.Area = area
+			filters["area"] = area
 		}
-		q.Area = area
-		filters["area"] = area
+	}
+
+	if !v.Valid() {
+		app.failedValidation(w, v.Errors)
+		return
 	}
 
 	orders, err := app.orders.Filter(q)
 	if err != nil {
-		app.serverError(w, err)
+		app.handleError(w, err)
 		return
 	}
 

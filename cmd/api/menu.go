@@ -3,12 +3,12 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
 
 	"github.com/Alazar12345/addis-eats-backend/internal/menu"
+	"github.com/Alazar12345/addis-eats-backend/internal/validator"
 )
 
 func (app *application) health(w http.ResponseWriter, r *http.Request) {
@@ -17,33 +17,47 @@ func (app *application) health(w http.ResponseWriter, r *http.Request) {
 
 func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
+	v := validator.New()
 
 	var fastingPtr *bool
 	filters := map[string]any{}
 
 	if qs.Has("fasting") {
 		fasting, ok := readBool(qs, "fasting")
-		if !ok {
-			app.badRequest(w, "fasting must be true or false")
-			return
+		v.Check(ok, "fasting", "must be true or false")
+		if ok {
+			fastingPtr = &fasting
+			filters["fasting"] = fasting
 		}
-		fastingPtr = &fasting
-		filters["fasting"] = fasting
 	}
 
 	sort := readString(qs, "sort", "name")
-	if !menu.ValidSort(sort) {
-		app.badRequest(w, "unknown sort: "+sort)
-		return
-	}
+	v.Check(menu.ValidSort(sort), "sort", "must be one of name, price, or -price")
 
 	limit, err := readInt(qs, "limit", 20)
-	if err != nil || limit < 1 {
-		app.badRequest(w, "limit must be a positive number")
+	if err != nil {
+		app.badRequest(w, "limit must be an integer")
 		return
 	}
-	limit = min(limit, 100)
+	v.Check(limit >= 1, "limit", "must be at least 1")
 
+	isCursor := qs.Has("after")
+	var page int
+	if !isCursor {
+		page, err = readInt(qs, "page", 1)
+		if err != nil {
+			app.badRequest(w, "page must be an integer")
+			return
+		}
+		v.Check(page >= 1, "page", "must be at least 1")
+	}
+
+	if !v.Valid() {
+		app.failedValidation(w, v.Errors)
+		return
+	}
+
+	limit = min(limit, 100)
 	q := menu.Query{Fasting: fastingPtr, Sort: sort}
 
 	etag := app.dishes.ETag()
@@ -55,11 +69,11 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Cursor pagination mode (?after=...)
-	if qs.Has("after") {
+	if isCursor {
 		after := readString(qs, "after", "")
 		dishes, nextCursor, err := app.dishes.CursorPage(q, after, limit)
 		if err != nil {
-			app.serverError(w, err)
+			app.handleError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, envelope{
@@ -75,15 +89,9 @@ func (app *application) listDishes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Default offset pagination mode (?page=...&limit=...)
-	page, err := readInt(qs, "page", 1)
-	if err != nil || page < 1 {
-		app.badRequest(w, "page must be a positive number")
-		return
-	}
-
 	dishes, total, err := app.dishes.Page(q, page, limit)
 	if err != nil {
-		app.serverError(w, err)
+		app.handleError(w, err)
 		return
 	}
 
@@ -113,23 +121,21 @@ func (app *application) showDish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dish, err := app.dishes.ByID(id)
-	switch {
-	case errors.Is(err, menu.ErrNotFound):
-		app.notFound(w, "dish not found")
-	case err != nil:
-		app.serverError(w, err)
-	default:
-		b, _ := json.Marshal(dish)
-		sum := sha256.Sum256(b)
-		etag := fmt.Sprintf(`"%x"`, sum[:8])
-
-		w.Header().Set("Cache-Control", "public, max-age=60")
-		w.Header().Set("ETag", etag)
-		if r.Header.Get("If-None-Match") == etag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-
-		writeJSON(w, http.StatusOK, envelope{"data": dish})
+	if err != nil {
+		app.handleError(w, err)
+		return
 	}
+
+	b, _ := json.Marshal(dish)
+	sum := sha256.Sum256(b)
+	etag := fmt.Sprintf(`"%x"`, sum[:8])
+
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, envelope{"data": dish})
 }

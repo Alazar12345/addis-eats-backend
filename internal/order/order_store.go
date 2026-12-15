@@ -3,10 +3,11 @@ package order
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
-	"time"
 
 	"github.com/Alazar12345/addis-eats-backend/internal/menu"
+	"github.com/Alazar12345/addis-eats-backend/internal/validator"
 )
 
 type DishLookup interface {
@@ -22,56 +23,60 @@ type OrderStore interface {
 
 type memoryOrderStore struct {
 	mu     sync.RWMutex
+	nextID int
 	orders []Order
 }
 
 func NewMemoryStore() *memoryOrderStore {
 	return &memoryOrderStore{
-		orders: []Order{},
+		nextID: 1,
+		orders: make([]Order, 0),
 	}
 }
 
 func (s *memoryOrderStore) Create(req CreateOrderRequest, dishes DishLookup) (Order, error) {
-	if len(req.DishIDs) == 0 {
-		return Order{}, ErrEmptyDishes
+	if len(req.Items) == 0 {
+		return Order{}, &validator.Error{Fields: map[string]string{
+			"items": "must not be empty",
+		}}
 	}
 
-	items := make([]OrderItem, 0, len(req.DishIDs))
-	total := 0
+	items := make([]OrderItem, 0, len(req.Items))
+	missingFields := make(map[string]string)
 
-	for _, id := range req.DishIDs {
-		dish, err := dishes.ByID(id)
+	for i, reqItem := range req.Items {
+		dish, err := dishes.ByID(reqItem.DishID)
 		if err != nil {
 			if errors.Is(err, menu.ErrNotFound) {
-				return Order{}, ErrDishNotFound
+				missingFields[fmt.Sprintf("items[%d].dish_id", i)] = "unknown dish id"
+				continue
 			}
 			return Order{}, err
 		}
 
-		item := OrderItem{
-			DishID:      dish.ID,
-			Name:        dish.Name,
-			PriceSantim: dish.PriceSantim,
-			Quantity:    1,
-			LineTotal:   dish.PriceSantim,
-		}
-		items = append(items, item)
-		total += item.LineTotal
+		items = append(items, OrderItem{
+			DishID:          dish.ID,
+			Name:            dish.Name,
+			PriceSantim:     dish.PriceSantim,
+			Quantity:        reqItem.Quantity,
+			LineTotalSantim: dish.PriceSantim * reqItem.Quantity,
+		})
+	}
+
+	if len(missingFields) > 0 {
+		return Order{}, &validator.Error{Fields: missingFields}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	o := Order{
-		ID:           fmt.Sprintf("%d", len(s.orders)+1),
-		Phone:        req.Phone,
-		Items:        items,
-		TotalSantim:  total,
-		PlacedAt:     time.Now(),
-		DeliveryArea: req.DeliveryArea,
-		Status:       Placed,
+	id := strconv.Itoa(s.nextID)
+	o, err := NewOrder(id, req.Phone, req.DeliveryArea, items)
+	if err != nil {
+		return Order{}, err
 	}
 
+	s.nextID++
 	s.orders = append(s.orders, o)
 	return o, nil
 }
@@ -92,7 +97,7 @@ func (s *memoryOrderStore) Filter(q Query) ([]Order, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	result := make([]Order, 0)
+	result := make([]Order, 0, len(s.orders))
 	for _, o := range s.orders {
 		if q.Status != nil && o.Status != *q.Status {
 			continue
@@ -104,6 +109,7 @@ func (s *memoryOrderStore) Filter(q Query) ([]Order, error) {
 	}
 	return result, nil
 }
+
 func (s *memoryOrderStore) UpdateStatus(id string, next Status) (Order, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
