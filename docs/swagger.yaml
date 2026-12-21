@@ -1,0 +1,584 @@
+basePath: /
+definitions:
+  main.CourierListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/main.CourierModel'
+        type: array
+      meta:
+        additionalProperties: {}
+        type: object
+    type: object
+  main.CourierModel:
+    properties:
+      area:
+        example: Bole
+        type: string
+      id:
+        example: c1
+        type: string
+      name:
+        example: Dawit T.
+        type: string
+      phone:
+        example: "0911223344"
+        type: string
+      status:
+        example: available
+        type: string
+      vehicle_type:
+        example: motorbike
+        type: string
+    type: object
+  main.CourierResponse:
+    properties:
+      data:
+        $ref: '#/definitions/main.CourierModel'
+    type: object
+  main.CreateCourierRequest:
+    properties:
+      area:
+        example: Bole
+        type: string
+      name:
+        example: Dawit T.
+        type: string
+      phone:
+        example: "0911223344"
+        type: string
+      vehicle_type:
+        example: motorbike
+        type: string
+    type: object
+  main.DishListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/menu.Dish'
+        type: array
+      meta:
+        additionalProperties: {}
+        type: object
+    type: object
+  main.DishResponse:
+    properties:
+      data:
+        $ref: '#/definitions/menu.Dish'
+    type: object
+  main.ErrorDetail:
+    properties:
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        example: the request was not valid
+        type: string
+    type: object
+  main.ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/main.ErrorDetail'
+    type: object
+  main.HealthData:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  main.HealthResponse:
+    properties:
+      data:
+        $ref: '#/definitions/main.HealthData'
+    type: object
+  main.OrderListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/order.Order'
+        type: array
+      meta:
+        additionalProperties: {}
+        type: object
+    type: object
+  main.OrderResponse:
+    properties:
+      data:
+        $ref: '#/definitions/order.Order'
+    type: object
+  main.UpdateCourierRequest:
+    properties:
+      area:
+        example: Kazanchis
+        type: string
+      status:
+        example: available
+        type: string
+    type: object
+  menu.Dish:
+    properties:
+      id:
+        type: string
+      is_fasting:
+        type: boolean
+      name:
+        type: string
+      note:
+        type: string
+      price_santim:
+        type: integer
+    type: object
+  order.CreateOrderRequest:
+    properties:
+      delivery_area:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/order.OrderItemRequest'
+        type: array
+      phone:
+        type: string
+    type: object
+  order.Order:
+    properties:
+      delivery_area:
+        type: string
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/order.OrderItem'
+        type: array
+      phone:
+        type: string
+      placed_at:
+        type: string
+      status:
+        $ref: '#/definitions/order.Status'
+      total_santim:
+        type: integer
+    type: object
+  order.OrderItem:
+    properties:
+      dish_id:
+        type: string
+      line_total_santim:
+        type: integer
+      name:
+        type: string
+      price_santim:
+        type: integer
+      quantity:
+        type: integer
+    type: object
+  order.OrderItemRequest:
+    properties:
+      dish_id:
+        type: string
+      quantity:
+        type: integer
+    type: object
+  order.Status:
+    enum:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    type: integer
+    x-enum-varnames:
+    - Placed
+    - Accepted
+    - Cooking
+    - OnTheWay
+    - Delivered
+  order.UpdateOrderRequest:
+    properties:
+      status:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: REST API for the Addis Eats food delivery platform in Addis Ababa.
+  title: Addis Eats API
+  version: "1.0"
+paths:
+  /health:
+    get:
+      description: Returns service health status.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.HealthResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Health check
+      tags:
+      - system
+  /v1/couriers:
+    get:
+      description: Returns a paginated list of couriers filtered by availability status
+        and delivery area.
+      parameters:
+      - description: Courier status (offline, available, busy)
+        in: query
+        name: status
+        type: string
+      - description: Delivery zone
+        in: query
+        name: area
+        type: string
+      - default: 1
+        description: Page number
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.CourierListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: List couriers (Spec-First Contract)
+      tags:
+      - couriers
+    post:
+      consumes:
+      - application/json
+      description: Registers a new courier with a validated Ethiopian phone number,
+        vehicle type, and delivery zone.
+      parameters:
+      - description: Courier registration payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.CreateCourierRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/main.CourierResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Register a courier (Spec-First Contract)
+      tags:
+      - couriers
+  /v1/couriers/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Partially updates a courier's status or assigned delivery zone.
+      parameters:
+      - description: Courier ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Partial courier update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.UpdateCourierRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.CourierResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Update courier status or zone (Spec-First Contract)
+      tags:
+      - couriers
+  /v1/dishes:
+    get:
+      description: Returns a paginated list of dishes, optionally filtered by fasting
+        status and sorted by name or price. Supports offset pagination (page/limit)
+        or cursor pagination (after/limit).
+      parameters:
+      - description: Filter by fasting suitability
+        in: query
+        name: fasting
+        type: boolean
+      - default: name
+        description: Sort order (name, price, -price)
+        enum:
+        - name
+        - price
+        - -price
+        in: query
+        name: sort
+        type: string
+      - default: 1
+        description: Page number (offset mode, min 1)
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size (min 1, max 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Dish ID cursor (cursor mode)
+        in: query
+        name: after
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishListResponse'
+        "304":
+          description: Not Modified (ETag match)
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: List dishes
+      tags:
+      - dishes
+  /v1/dishes/{id}:
+    get:
+      description: Returns a single dish by its identifier with ETag caching headers.
+      parameters:
+      - description: Dish ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.DishResponse'
+        "304":
+          description: Not Modified (ETag match)
+          schema:
+            type: string
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Get a dish by ID
+      tags:
+      - dishes
+  /v1/orders:
+    get:
+      description: Returns orders optionally filtered by status and served delivery
+        area.
+      parameters:
+      - description: Order status (placed, accepted, cooking, on_the_way, delivered)
+        in: query
+        name: status
+        type: string
+      - description: Delivery area (Bole, Kazanchis, Piazza, CMC, Sarbet, Megenagna)
+        in: query
+        name: area
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderListResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: List orders
+      tags:
+      - orders
+    post:
+      consumes:
+      - application/json
+      description: Validates TeleBirr phone number, served delivery area, and 1..50
+        dish line items (quantity 1..20) and creates a new order.
+      parameters:
+      - description: Order creation payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/order.CreateOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/main.OrderResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Place a new order
+      tags:
+      - orders
+  /v1/orders/{id}:
+    get:
+      description: 'Returns a single order by its identifier with Cache-Control: no-store.'
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Get an order by ID
+      tags:
+      - orders
+    patch:
+      consumes:
+      - application/json
+      description: 'Transitions an order along the allowed state machine: placed ->
+        accepted -> cooking -> on_the_way -> delivered.'
+      parameters:
+      - description: Order ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Next status payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/order.UpdateOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OrderResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Update order status
+      tags:
+      - orders
+swagger: "2.0"

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -11,14 +11,23 @@ import (
 	"github.com/Alazar12345/addis-eats-backend/internal/order"
 )
 
+const version = "1.0.0"
+
+// @title           Addis Eats API
+// @version         1.0
+// @description     REST API for the Addis Eats food delivery platform in Addis Ababa.
+// @host            localhost:8080
+// @BasePath        /
+
 type config struct {
 	addr    string
+	env     string
 	origins []string
 }
 
 type application struct {
 	config  config
-	logger  *log.Logger
+	logger  *slog.Logger
 	dishes  menu.DishReader
 	orders  order.OrderStore
 	metrics *metricsCollector
@@ -28,6 +37,11 @@ func main() {
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		addr = ":8080"
+	}
+
+	env := os.Getenv("ENV")
+	if env == "" {
+		env = "development"
 	}
 
 	rawOrigins := os.Getenv("CORS_ORIGINS")
@@ -42,11 +56,19 @@ func main() {
 		}
 	}
 
-	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime)
+	var handler slog.Handler
+	if env == "development" {
+		handler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})
+	} else {
+		handler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})
+	}
+	logger := slog.New(handler)
+	slog.SetDefault(logger)
 
 	app := &application{
 		config: config{
 			addr:    addr,
+			env:     env,
 			origins: origins,
 		},
 		logger:  logger,
@@ -63,8 +85,14 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 	}
 
-	logger.Printf("starting server on %s", app.config.addr)
+	logger.Info("starting server",
+		"addr", app.config.addr,
+		"env", app.config.env,
+		"version", version,
+	)
+
 	if err := srv.ListenAndServe(); err != nil {
-		logger.Fatal(err)
+		logger.Error("server stopped unexpectedly", "err", err)
+		os.Exit(1)
 	}
 }

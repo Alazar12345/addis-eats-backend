@@ -2,18 +2,25 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Alazar12345/addis-eats-backend/internal/order"
 )
+
+func newTestLogger(w io.Writer, level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
+}
 
 func TestRecoverPanic(t *testing.T) {
 	var logBuf bytes.Buffer
 	app := &application{
-		logger: log.New(&logBuf, "", 0),
+		logger: newTestLogger(&logBuf, slog.LevelInfo),
 	}
 
 	boom := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +30,7 @@ func TestRecoverPanic(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/v1/dishes", nil)
 
-	app.recoverPanic(boom).ServeHTTP(rr, req)
+	chain(boom, app.requestID, app.recoverPanic).ServeHTTP(rr, req)
 
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("got status %d, want %d", rr.Code, http.StatusInternalServerError)
@@ -31,14 +38,25 @@ func TestRecoverPanic(t *testing.T) {
 	if got := rr.Header().Get("Connection"); got != "close" {
 		t.Errorf("got Connection header %q, want %q", got, "close")
 	}
-	if !strings.Contains(logBuf.String(), "panic: nil map write simulation") {
-		t.Errorf("expected panic message in log output, got %q", logBuf.String())
+
+	var entry map[string]any
+	if err := json.Unmarshal(logBuf.Bytes(), &entry); err != nil {
+		t.Fatalf("expected valid JSON log line, got %q: %v", logBuf.String(), err)
+	}
+	if entry["level"] != "ERROR" {
+		t.Errorf("got level %v, want ERROR", entry["level"])
+	}
+	if entry["request_id"] == "" || entry["request_id"] == nil {
+		t.Errorf("expected request_id in error log entry, got %v", entry)
+	}
+	if !strings.Contains(entry["err"].(string), "nil map write simulation") {
+		t.Errorf("expected panic message in err field, got %v", entry["err"])
 	}
 }
 
 func TestSecureHeaders(t *testing.T) {
 	app := &application{
-		logger: log.New(io.Discard, "", 0),
+		logger: newTestLogger(io.Discard, slog.LevelInfo),
 	}
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +84,7 @@ func TestEnableCORS(t *testing.T) {
 		config: config{
 			origins: []string{"http://localhost:3000", "https://addiseats.et"},
 		},
-		logger: log.New(io.Discard, "", 0),
+		logger: newTestLogger(io.Discard, slog.LevelInfo),
 	}
 
 	handlerCalled := false
@@ -135,14 +153,15 @@ func TestEnableCORS(t *testing.T) {
 	})
 }
 
-func TestRequestIDAndLogRequest(t *testing.T) {
+func TestRequestIDAndStructuredLogRequest(t *testing.T) {
 	var logBuf bytes.Buffer
 	app := &application{
-		logger: log.New(&logBuf, "", 0),
+		logger: newTestLogger(&logBuf, slog.LevelInfo),
 	}
 
 	createdHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"data":{"id":"1"}}`))
 	})
 
 	h := chain(createdHandler, app.requestID, app.logRequest)
@@ -156,11 +175,61 @@ func TestRequestIDAndLogRequest(t *testing.T) {
 		t.Fatal("expected generated X-Request-Id response header")
 	}
 
-	logLine := logBuf.String()
-	if !strings.Contains(logLine, "POST /v1/orders 201") {
-		t.Errorf("expected method, path, and status 201 in log, got %q", logLine)
+	var entry map[string]any
+	if err := json.Unmarshal(logBuf.Bytes(), &entry); err != nil {
+		t.Fatalf("expected valid JSON log line, got %q: %v", logBuf.String(), err)
 	}
-	if !strings.Contains(logLine, reqID) {
-		t.Errorf("expected request ID %q in log line %q", reqID, logLine)
+	if entry["msg"] != "request completed" {
+		t.Errorf("got msg %v, want %q", entry["msg"], "request completed")
+	}
+	if entry["method"] != "POST" || entry["path"] != "/v1/orders" {
+		t.Errorf("unexpected method/path: %v", entry)
+	}
+	if int(entry["status"].(float64)) != http.StatusCreated {
+		t.Errorf("got status %v, want 201", entry["status"])
+	}
+	if entry["request_id"] != reqID {
+		t.Errorf("got request_id %v, want %q", entry["request_id"], reqID)
+	}
+	if int(entry["bytes"].(float64)) == 0 {
+		t.Errorf("expected non-zero bytes count, got %v", entry["bytes"])
+	}
+}
+
+func TestHealthSkipsInfoLogging(t *testing.T) {
+	var logBuf bytes.Buffer
+	app := &application{
+		logger: newTestLogger(&logBuf, slog.LevelInfo),
+	}
+
+	h := chain(http.HandlerFunc(app.health), app.requestID, app.logRequest)
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	h.ServeHTTP(rr, req)
+
+	if logBuf.Len() != 0 {
+		t.Errorf("expected /health not to emit Info logs, got %q", logBuf.String())
+	}
+}
+
+func TestPhoneRedactionInLogs(t *testing.T) {
+	var logBuf bytes.Buffer
+	logger := newTestLogger(&logBuf, slog.LevelInfo)
+
+	o := order.Order{
+		ID:           "ord_1",
+		Phone:        order.Phone("0911223344"),
+		DeliveryArea: "Bole",
+		TotalSantim:  24000,
+	}
+
+	logger.Info("order inspected", "order", o)
+
+	out := logBuf.String()
+	if strings.Contains(out, "0911223344") {
+		t.Fatalf("full phone number leaked into log output: %s", out)
+	}
+	if !strings.Contains(out, "****44") {
+		t.Fatalf("expected masked phone ****44 in log output: %s", out)
 	}
 }

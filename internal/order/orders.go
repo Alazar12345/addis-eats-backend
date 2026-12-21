@@ -2,6 +2,7 @@ package order
 
 import (
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/Alazar12345/addis-eats-backend/internal/validator"
@@ -32,6 +33,17 @@ func ValidArea(area string) bool {
 	return false
 }
 
+// Phone masks customer phone numbers in structured slog output.
+type Phone string
+
+func (p Phone) LogValue() slog.Value {
+	s := string(p)
+	if len(s) < 2 {
+		return slog.StringValue("****")
+	}
+	return slog.StringValue("****" + s[len(s)-2:])
+}
+
 type OrderItem struct {
 	DishID          string `json:"dish_id"`
 	Name            string `json:"name"`
@@ -42,12 +54,24 @@ type OrderItem struct {
 
 type Order struct {
 	ID           string      `json:"id"`
-	Phone        string      `json:"phone"`
+	Phone        Phone       `json:"phone"`
 	Items        []OrderItem `json:"items"`
 	TotalSantim  int         `json:"total_santim"`
 	PlacedAt     time.Time   `json:"placed_at"`
 	DeliveryArea string      `json:"delivery_area"`
 	Status       Status      `json:"status"`
+}
+
+func (o Order) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("id", o.ID),
+		slog.Any("phone", o.Phone),
+		slog.Int("items_count", len(o.Items)),
+		slog.Int("total_santim", o.TotalSantim),
+		slog.Time("placed_at", o.PlacedAt),
+		slog.String("delivery_area", o.DeliveryArea),
+		slog.String("status", o.Status.String()),
+	)
 }
 
 type Query struct {
@@ -75,7 +99,7 @@ func NewOrder(id, phone, area string, items []OrderItem) (Order, error) {
 	loc := time.FixedZone("EAT", 3*60*60)
 	return Order{
 		ID:           id,
-		Phone:        phone,
+		Phone:        Phone(phone),
 		Items:        items,
 		TotalSantim:  total,
 		PlacedAt:     time.Now().In(loc),
