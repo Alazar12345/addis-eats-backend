@@ -125,3 +125,23 @@ All JSON responses follow a standard envelope:
 | `GET` | `/v1/couriers` | Query: `status` (`offline`, `available`, `busy`, optional), `area` (delivery zone, optional), `page` (`int`, default `1`), `limit` (`int`, default `20`, max `100`) | `200 OK` -> `{"data":[{"id":"c1","name":"Dawit T.","phone":"0911223344","vehicle_type":"motorbike","area":"Bole","status":"available"}], "meta":{"page":1,"limit":20,"total":1,"pages":1,"filters":{}}}` | `400` Non-integer `page`/`limit`<br>`422` Invalid `status`, `area`, `page`, or `limit`<br>`500` Internal Server Error |
 | `POST` | `/v1/couriers` | Body: `{"name":"Dawit T.","phone":"0911223344","vehicle_type":"motorbike","area":"Bole"}` | `201 Created` (`Location: /v1/couriers/c1`) -> `{"data":{"id":"c1","name":"Dawit T.","phone":"0911223344","vehicle_type":"motorbike","area":"Bole","status":"offline"}}` | `400` Malformed JSON<br>`422` Validation failed (invalid Ethiopian phone, unsupported `vehicle_type`, unknown `area`)<br>`409` Courier phone already registered |
 | `PATCH` | `/v1/couriers/{id}` | Path: `id` (`string`)<br>Body (partial pointer fields): `{"status":"available","area":"Kazanchis"}` | `200 OK` -> `{"data":{"id":"c1","name":"Dawit T.","phone":"0911223344","vehicle_type":"motorbike","area":"Kazanchis","status":"available"}}` | `400` Malformed JSON or empty patch body<br>`404` Courier not found<br>`409` Illegal status transition (e.g., setting `offline` while actively assigned an `on_the_way` order)<br>`422` Invalid `status` or `area` |
+## Security Posture (Day 63)
+
+### Nine-Check Audit
+| Check | Pass condition | Status |
+| :--- | :--- | :--- |
+| Login brute force | `429` after 5 attempts/min with `Retry-After` | Covered (`loginLimiter` on `POST /v1/auth/login`) |
+| Cross-user object access | `404` on any resource not owned by caller | Covered (`cmd/api/policy.go` + `authz_test.go`) |
+| Mass assignment on `PATCH` | Server-owned fields (`total_santim`, `user_id`) ignored/refused | Separate request structs + `DisallowUnknownFields` |
+| Oversized body | `400` instead of hanging | `http.MaxBytesReader` on write routes |
+| `?limit=9999999999` | Clamped to `100` | Enforced in pagination helper |
+| Error verbosity | No stack trace, file path, or SQL in responses | Single error door (`writeError`) |
+| CORS whitelist | Unlisted origin gets no `Allow-Origin` header | Exact-match origin whitelist |
+| Secrets | None in repo or logs | Env vars only; `JWT_SECRET` required at startup |
+| Security headers | `nosniff`, `DENY`, and `Vary` present | `secureHeaders` + `enableCORS` + `requireAuth` |
+
+### Residual Risks (Known & Deferred)
+* **Single-process rate limiter:** Counts live in memory per instance; multi-instance deployments (Day 98) need a shared store such as Redis.
+* **HTTPS / HSTS:** Local dev uses plain HTTP. TLS terminates at the reverse proxy in production, and HSTS (`Strict-Transport-Security`) is deferred until TLS is live.
+* **Secret rotation:** `JWT_SECRET` is loaded from the environment without automated rotation yet.
+* **Trusting `X-Forwarded-For`:** Currently keys unauthenticated traffic on `r.RemoteAddr` so clients cannot spoof `X-Forwarded-For` to bypass the limiter.
