@@ -38,6 +38,10 @@ func (app *application) routes() http.Handler {
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
 	mux.HandleFunc("GET /v1/dishes", app.listDishes)
 	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
+	mux.HandleFunc("GET /v1/dishes/{id}/image", app.showDishImage)
+	mux.Handle("POST /v1/dishes/{id}/image", role(app.uploadDishImage, user.RoleRestaurant))
+	mux.HandleFunc("GET /v1/dishes/{id}/image", app.showDishImage)
+	mux.Handle("POST /v1/dishes/{id}/image", role(app.uploadDishImage, user.RoleRestaurant))
 
 	// Auth routes (stricter 5/min limiter on login)
 	mux.Handle("POST /v1/auth/login", app.rateLimit(loginLimiter, 5, 12)(http.HandlerFunc(app.login)))

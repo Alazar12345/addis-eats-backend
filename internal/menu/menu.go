@@ -7,6 +7,9 @@ var ErrNotFound = errors.New("dish not found")
 type Dish struct {
 	ID          string `json:"id"`
 	RestaurantID string `json:"restaurant_id,omitempty"`
+	ImageKey     string `json:"-"`
+	ImageType    string `json:"-"`
+	ImageURL     string `json:"image_url,omitempty"`
 	Name        string `json:"name"`
 	PriceSantim int    `json:"price_santim"`
 	IsFasting   bool   `json:"is_fasting"`
@@ -34,4 +37,5 @@ type DishReader interface {
 	Page(q Query, page, limit int) ([]Dish, int, error)
 	CursorPage(q Query, after string, limit int) ([]Dish, string, error)
 	ETag() string
+	SetImage(id, key, contentType string) error
 }

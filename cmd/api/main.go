@@ -10,6 +10,7 @@ import (
 	"github.com/Alazar12345/addis-eats-backend/internal/auth"
 	"github.com/Alazar12345/addis-eats-backend/internal/menu"
 	"github.com/Alazar12345/addis-eats-backend/internal/order"
+	"github.com/Alazar12345/addis-eats-backend/internal/storage"
 	"github.com/Alazar12345/addis-eats-backend/internal/user"
 )
 
@@ -26,9 +27,10 @@ const version = "1.0.0"
 // @description Enter: Bearer <access_token>
 
 type config struct {
-	addr    string
-	env     string
-	origins []string
+	addr      string
+	env       string
+	origins   []string
+	uploadDir string
 }
 
 type application struct {
@@ -39,6 +41,7 @@ type application struct {
 	users   *user.Store
 	tokens  *auth.RefreshStore
 	auth    *auth.Manager
+	files   storage.Store
 	metrics *metricsCollector
 }
 
@@ -56,6 +59,11 @@ func main() {
 	rawOrigins := os.Getenv("CORS_ORIGINS")
 	if rawOrigins == "" {
 		rawOrigins = "http://localhost:3000"
+	}
+
+	uploadDir := os.Getenv("UPLOAD_DIR")
+	if uploadDir == "" {
+		uploadDir = "./uploads"
 	}
 
 	var origins []string
@@ -86,6 +94,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	fileStore, err := storage.NewLocal(uploadDir)
+	if err != nil {
+		logger.Error("failed to initialize file store", "err", err)
+		os.Exit(1)
+	}
+
 	refreshStore := auth.NewRefreshStore()
 	authMgr, err := auth.NewManager(jwtSecret, refreshStore)
 	if err != nil {
@@ -95,9 +109,10 @@ func main() {
 
 	app := &application{
 		config: config{
-			addr:    addr,
-			env:     env,
-			origins: origins,
+			addr:      addr,
+			env:       env,
+			origins:   origins,
+			uploadDir: uploadDir,
 		},
 		logger:  logger,
 		dishes:  menu.NewMemoryStore(),
@@ -105,6 +120,7 @@ func main() {
 		users:   userStore,
 		tokens:  refreshStore,
 		auth:    authMgr,
+		files:   fileStore,
 		metrics: newMetricsCollector(),
 	}
 
@@ -120,6 +136,7 @@ func main() {
 		"addr", app.config.addr,
 		"env", app.config.env,
 		"version", version,
+		"upload_dir", app.config.uploadDir,
 	)
 
 	if err := srv.ListenAndServe(); err != nil {

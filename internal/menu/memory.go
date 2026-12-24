@@ -137,3 +137,17 @@ func (s *memoryStore) filteredLocked(q Query) []Dish {
 
 	return result
 }
+
+func (s *memoryStore) SetImage(id, key, contentType string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.dishes {
+		if s.dishes[i].ID == id {
+			s.dishes[i].ImageKey = key
+			s.dishes[i].ImageType = contentType
+			s.dishes[i].ImageURL = "/v1/dishes/" + id + "/image"
+			return nil
+		}
+	}
+	return ErrNotFound
+}
