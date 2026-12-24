@@ -116,6 +116,53 @@ definitions:
         example: available
         type: string
     type: object
+  main.authUser:
+    properties:
+      id:
+        example: u-almaz
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/user.Role'
+        example: customer
+    type: object
+  main.loginRequest:
+    properties:
+      password:
+        example: customer123
+        type: string
+      phone:
+        example: "0911223344"
+        type: string
+    type: object
+  main.refreshRequest:
+    properties:
+      refresh_token:
+        example: rt_9f2c8a...
+        type: string
+    type: object
+  main.tokenPairData:
+    properties:
+      access_token:
+        example: eyJhbGciOiJIUzI1NiIs...
+        type: string
+      expires_in:
+        example: 900
+        type: integer
+      refresh_token:
+        example: rt_9f2c8a...
+        type: string
+      token_type:
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/main.authUser'
+    type: object
+  main.tokenPairResponse:
+    properties:
+      data:
+        $ref: '#/definitions/main.tokenPairData'
+    type: object
   menu.Dish:
     properties:
       id:
@@ -198,6 +245,16 @@ definitions:
       status:
         type: string
     type: object
+  user.Role:
+    enum:
+    - customer
+    - courier
+    - restaurant
+    type: string
+    x-enum-varnames:
+    - RoleCustomer
+    - RoleCourier
+    - RoleRestaurant
 host: localhost:8080
 info:
   contact: {}
@@ -222,6 +279,108 @@ paths:
       summary: Health check
       tags:
       - system
+  /v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticates a user by Ethiopian phone number and password, returning
+        a 15-minute JWT access token and a single-use 7-day refresh token.
+      parameters:
+      - description: Login credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.loginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.tokenPairResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Log in
+      tags:
+      - auth
+  /v1/auth/logout:
+    post:
+      consumes:
+      - application/json
+      description: Deletes the provided refresh token so no further access tokens
+        can be minted from it. Existing access tokens remain valid until expiry (max
+        15 minutes).
+      parameters:
+      - description: Refresh token to revoke
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.refreshRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Log out
+      tags:
+      - auth
+  /v1/auth/refresh:
+    post:
+      consumes:
+      - application/json
+      description: Exchanges a valid single-use refresh token for a new access and
+        refresh token pair, invalidating the old refresh token.
+      parameters:
+      - description: Refresh token payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.refreshRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.tokenPairResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/main.ErrorResponse'
+      summary: Refresh access token
+      tags:
+      - auth
   /v1/couriers:
     get:
       description: Returns a paginated list of couriers filtered by availability status

@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Alazar12345/addis-eats-backend/internal/auth"
 	"github.com/Alazar12345/addis-eats-backend/internal/menu"
 	"github.com/Alazar12345/addis-eats-backend/internal/order"
+	"github.com/Alazar12345/addis-eats-backend/internal/user"
 )
 
 const version = "1.0.0"
@@ -18,6 +20,10 @@ const version = "1.0.0"
 // @description     REST API for the Addis Eats food delivery platform in Addis Ababa.
 // @host            localhost:8080
 // @BasePath        /
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Enter: Bearer <access_token>
 
 type config struct {
 	addr    string
@@ -30,6 +36,9 @@ type application struct {
 	logger  *slog.Logger
 	dishes  menu.DishReader
 	orders  order.OrderStore
+	users   *user.Store
+	tokens  *auth.RefreshStore
+	auth    *auth.Manager
 	metrics *metricsCollector
 }
 
@@ -65,6 +74,25 @@ func main() {
 	logger := slog.New(handler)
 	slog.SetDefault(logger)
 
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		logger.Error("JWT_SECRET environment variable is required")
+		os.Exit(1)
+	}
+
+	userStore := user.NewStore()
+	if err := userStore.Seed(); err != nil {
+		logger.Error("failed to seed users", "err", err)
+		os.Exit(1)
+	}
+
+	refreshStore := auth.NewRefreshStore()
+	authMgr, err := auth.NewManager(jwtSecret, refreshStore)
+	if err != nil {
+		logger.Error("failed to initialize auth manager", "err", err)
+		os.Exit(1)
+	}
+
 	app := &application{
 		config: config{
 			addr:    addr,
@@ -74,6 +102,9 @@ func main() {
 		logger:  logger,
 		dishes:  menu.NewMemoryStore(),
 		orders:  order.NewMemoryStore(),
+		users:   userStore,
+		tokens:  refreshStore,
+		auth:    authMgr,
 		metrics: newMetricsCollector(),
 	}
 
