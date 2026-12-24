@@ -5,6 +5,7 @@ import (
 	"time"
 
 	_ "github.com/Alazar12345/addis-eats-backend/docs"
+	"github.com/Alazar12345/addis-eats-backend/internal/user"
 	httpSwagger "github.com/swaggo/http-swagger"
 )
 
@@ -19,17 +20,30 @@ import (
 func (app *application) routes() http.Handler {
 	mux := http.NewServeMux()
 
+	authed := func(h http.HandlerFunc) http.Handler {
+		return app.requireAuth(http.HandlerFunc(h))
+	}
+	role := func(h http.HandlerFunc, rs ...user.Role) http.Handler {
+		return app.requireAuth(app.requireRole(rs...)(http.HandlerFunc(h)))
+	}
+
+	// Public routes
 	mux.HandleFunc("GET /health", app.health)
 	mux.HandleFunc("GET /v1/metrics", app.showMetrics)
 	mux.Handle("GET /swagger/", httpSwagger.WrapHandler)
-
 	mux.HandleFunc("GET /v1/dishes", app.listDishes)
 	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
 
-	mux.HandleFunc("GET /v1/orders", app.listOrders)
-	mux.HandleFunc("POST /v1/orders", app.createOrder)
-	mux.HandleFunc("GET /v1/orders/{id}", app.showOrder)
-	mux.HandleFunc("PATCH /v1/orders/{id}", app.updateOrder)
+	// Auth routes
+	mux.HandleFunc("POST /v1/auth/login", app.login)
+	mux.HandleFunc("POST /v1/auth/refresh", app.refresh)
+	mux.Handle("POST /v1/auth/logout", authed(app.logout))
+
+	// Orders (role-gated on routes, ownership-checked inside handlers)
+	mux.Handle("POST /v1/orders", role(app.createOrder, user.RoleCustomer))
+	mux.Handle("GET /v1/orders", authed(app.listOrders))
+	mux.Handle("GET /v1/orders/{id}", authed(app.showOrder))
+	mux.Handle("PATCH /v1/orders/{id}", authed(app.updateOrder))
 
 	return chain(
 		mux,

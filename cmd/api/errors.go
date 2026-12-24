@@ -70,3 +70,7 @@ func (app *application) handleError(w http.ResponseWriter, r *http.Request, err 
 		app.serverError(w, r, err)
 	}
 }
+
+func (app *application) forbidden(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "you do not have permission to access this resource")
+}

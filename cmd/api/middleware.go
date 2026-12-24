@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/Alazar12345/addis-eats-backend/internal/user"
+	"slices"
 	"strings"
 	"github.com/Alazar12345/addis-eats-backend/internal/auth"
 	"context"
@@ -10,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"slices"
 	"sync"
 	"time"
 )
@@ -249,4 +250,17 @@ func (app *application) requireAuth(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, loggerKey, reqLogger)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func (app *application) requireRole(roles ...user.Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := claimsFrom(r)
+			if !ok || !slices.Contains(roles, claims.Role) {
+				app.forbidden(w)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
