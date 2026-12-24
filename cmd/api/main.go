@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Alazar12345/addis-eats-backend/internal/auth"
 	"github.com/Alazar12345/addis-eats-backend/internal/menu"
+	"github.com/Alazar12345/addis-eats-backend/internal/notify"
 	"github.com/Alazar12345/addis-eats-backend/internal/order"
 	"github.com/Alazar12345/addis-eats-backend/internal/storage"
 	"github.com/Alazar12345/addis-eats-backend/internal/user"
@@ -34,15 +36,18 @@ type config struct {
 }
 
 type application struct {
-	config  config
-	logger  *slog.Logger
-	dishes  menu.DishReader
-	orders  order.OrderStore
-	users   *user.Store
-	tokens  *auth.RefreshStore
-	auth    *auth.Manager
-	files   storage.Store
-	metrics *metricsCollector
+	config   config
+	logger   *slog.Logger
+	dishes   menu.DishReader
+	orders   order.OrderStore
+	users    *user.Store
+	tokens   *auth.RefreshStore
+	auth     *auth.Manager
+	files    storage.Store
+	notifier notify.Notifier
+	dedup    *notify.DedupStore
+	wg       sync.WaitGroup
+	metrics  *metricsCollector
 }
 
 func main() {
@@ -114,14 +119,16 @@ func main() {
 			origins:   origins,
 			uploadDir: uploadDir,
 		},
-		logger:  logger,
-		dishes:  menu.NewMemoryStore(),
-		orders:  order.NewMemoryStore(),
-		users:   userStore,
-		tokens:  refreshStore,
-		auth:    authMgr,
-		files:   fileStore,
-		metrics: newMetricsCollector(),
+		logger:   logger,
+		dishes:   menu.NewMemoryStore(),
+		orders:   order.NewMemoryStore(),
+		users:    userStore,
+		tokens:   refreshStore,
+		auth:     authMgr,
+		files:    fileStore,
+		notifier: &notify.LogNotifier{Logger: logger},
+		dedup:    notify.NewDedupStore(),
+		metrics:  newMetricsCollector(),
 	}
 
 	srv := &http.Server{
