@@ -13,6 +13,7 @@ import (
 	"github.com/Alazar12345/addis-eats-backend/internal/notify"
 	"github.com/Alazar12345/addis-eats-backend/internal/order"
 	"github.com/Alazar12345/addis-eats-backend/internal/storage"
+	"github.com/Alazar12345/addis-eats-backend/internal/stream"
 	"github.com/Alazar12345/addis-eats-backend/internal/user"
 )
 
@@ -46,6 +47,8 @@ type application struct {
 	files    storage.Store
 	notifier notify.Notifier
 	dedup    *notify.DedupStore
+	hub      *stream.Hub
+	tickets  *stream.TicketStore
 	wg       sync.WaitGroup
 	metrics  *metricsCollector
 }
@@ -128,6 +131,8 @@ func main() {
 		files:    fileStore,
 		notifier: &notify.LogNotifier{Logger: logger},
 		dedup:    notify.NewDedupStore(),
+		hub:      stream.NewHub(),
+		tickets:  stream.NewTicketStore(30 * time.Second),
 		metrics:  newMetricsCollector(),
 	}
 

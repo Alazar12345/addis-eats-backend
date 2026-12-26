@@ -40,8 +40,6 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /v1/dishes/{id}", app.showDish)
 	mux.HandleFunc("GET /v1/dishes/{id}/image", app.showDishImage)
 	mux.Handle("POST /v1/dishes/{id}/image", role(app.uploadDishImage, user.RoleRestaurant))
-	mux.HandleFunc("GET /v1/dishes/{id}/image", app.showDishImage)
-	mux.Handle("POST /v1/dishes/{id}/image", role(app.uploadDishImage, user.RoleRestaurant))
 
 	// Auth routes (stricter 5/min limiter on login)
 	mux.Handle("POST /v1/auth/login", app.rateLimit(loginLimiter, 5, 12)(http.HandlerFunc(app.login)))
@@ -53,6 +51,8 @@ func (app *application) routes() http.Handler {
 	mux.Handle("GET /v1/orders", authed(app.listOrders))
 	mux.Handle("GET /v1/orders/{id}", authed(app.showOrder))
 	mux.Handle("PATCH /v1/orders/{id}", authed(app.updateOrder))
+	mux.Handle("POST /v1/stream/ticket", authed(app.issueStreamTicket))
+	mux.HandleFunc("GET /v1/orders/{id}/stream", app.orderStream)
 
 	return chain(
 		mux,
