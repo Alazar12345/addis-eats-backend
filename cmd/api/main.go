@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Alazar12345/addis-eats-backend/internal/ai"
 	"github.com/Alazar12345/addis-eats-backend/internal/auth"
 	"github.com/Alazar12345/addis-eats-backend/internal/menu"
 	"github.com/Alazar12345/addis-eats-backend/internal/notify"
@@ -49,6 +50,8 @@ type application struct {
 	dedup    *notify.DedupStore
 	hub      *stream.Hub
 	tickets  *stream.TicketStore
+	ai       ai.Client
+	aiQuota  *ai.QuotaGuard
 	wg       sync.WaitGroup
 	metrics  *metricsCollector
 }
@@ -133,6 +136,8 @@ func main() {
 		dedup:    notify.NewDedupStore(),
 		hub:      stream.NewHub(),
 		tickets:  stream.NewTicketStore(30 * time.Second),
+		ai:       &ai.StubClient{},
+		aiQuota:  ai.NewQuotaGuard(20, 500),
 		metrics:  newMetricsCollector(),
 	}
 

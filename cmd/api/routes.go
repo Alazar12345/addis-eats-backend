@@ -53,6 +53,7 @@ func (app *application) routes() http.Handler {
 	mux.Handle("PATCH /v1/orders/{id}", authed(app.updateOrder))
 	mux.Handle("POST /v1/stream/ticket", authed(app.issueStreamTicket))
 	mux.HandleFunc("GET /v1/orders/{id}/stream", app.orderStream)
+	mux.Handle("POST /v1/complaints", authed(app.createComplaint))
 
 	return chain(
 		mux,
