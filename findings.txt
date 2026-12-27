@@ -1,0 +1,50 @@
+=== PathValue count ===
+4
+=== app.can ownership checks ===
+8
+=== Direct WriteHeader/StatusOK outside errors.go ===
+cmd/api/auth.go:95:	writeJSON(w, http.StatusOK, envelope{
+cmd/api/auth.go:158:	writeJSON(w, http.StatusOK, envelope{
+cmd/api/auth.go:198:	w.WriteHeader(http.StatusNoContent)
+cmd/api/authz_test.go:18:		w.WriteHeader(http.StatusOK)
+cmd/api/authz_test.go:28:		{"allowed role passes", &auth.Claims{Subject: "u-almaz", Role: user.RoleCustomer}, http.StatusOK},
+cmd/api/helpers.go:16:// writeJSON handles header ordering: 1. Header, 2. WriteHeader, 3. Write
+cmd/api/helpers.go:21:		w.WriteHeader(http.StatusInternalServerError)
+cmd/api/helpers.go:26:	w.WriteHeader(status)
+cmd/api/menu.go:23:	writeJSON(w, http.StatusOK, envelope{"data": map[string]string{"status": "ok"}})
+cmd/api/menu.go:91:		w.WriteHeader(http.StatusNotModified)
+cmd/api/menu.go:103:		writeJSON(w, http.StatusOK, envelope{
+cmd/api/menu.go:127:	writeJSON(w, http.StatusOK, envelope{
+cmd/api/menu.go:171:		w.WriteHeader(http.StatusNotModified)
+cmd/api/menu.go:175:	writeJSON(w, http.StatusOK, envelope{"data": dish})
+cmd/api/middleware.go:100:func (w *statusWriter) WriteHeader(code int) {
+cmd/api/middleware.go:102:	w.ResponseWriter.WriteHeader(code)
+cmd/api/middleware.go:114:		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+cmd/api/middleware.go:164:				w.WriteHeader(http.StatusNoContent)
+cmd/api/middleware.go:223:	writeJSON(w, http.StatusOK, envelope{"data": snapshot})
+cmd/api/middleware_test.go:63:		w.WriteHeader(http.StatusOK)
+cmd/api/middleware_test.go:93:		w.WriteHeader(http.StatusOK)
+cmd/api/middleware_test.go:163:		w.WriteHeader(http.StatusCreated)
+cmd/api/orders.go:78:	writeJSON(w, http.StatusOK, envelope{"data": o})
+cmd/api/orders.go:128:	writeJSON(w, http.StatusOK, envelope{"data": updated})
+cmd/api/orders.go:179:	writeJSON(w, http.StatusOK, envelope{
+cmd/api/security_test.go:16:		w.WriteHeader(http.StatusOK)
+cmd/api/security_test.go:26:		if rr.Code != http.StatusOK {
+cmd/api/stream.go:36:	writeJSON(w, http.StatusOK, envelope{
+cmd/api/uploads.go:85:	writeJSON(w, http.StatusOK, envelope{"data": d})
+=== Hard-coded localhost/8080/http:// (non-test) ===
+cmd/api/main.go:31:// @host            localhost:8080
+cmd/api/main.go:69:		addr = ":8080"
+cmd/api/main.go:79:		rawOrigins = "http://localhost:3000"
+=== Package imports (internal must not import cmd) ===
+github.com/Alazar12345/addis-eats-backend/internal/ai -> [context errors slices sync time]
+github.com/Alazar12345/addis-eats-backend/internal/auth -> [crypto/rand crypto/sha256 encoding/hex errors github.com/Alazar12345/addis-eats-backend/internal/user github.com/golang-jwt/jwt/v5 sync time]
+github.com/Alazar12345/addis-eats-backend/internal/jobs -> [context errors log/slog math/rand/v2 sync time]
+github.com/Alazar12345/addis-eats-backend/internal/menu -> [crypto/sha256 encoding/json errors fmt slices strings sync]
+github.com/Alazar12345/addis-eats-backend/internal/notify -> [bytes context embed errors fmt html/template log/slog math/rand/v2 sync text/template time]
+github.com/Alazar12345/addis-eats-backend/internal/order -> [encoding/json errors fmt github.com/Alazar12345/addis-eats-backend/internal/menu github.com/Alazar12345/addis-eats-backend/internal/validator log/slog strconv strings sync time]
+github.com/Alazar12345/addis-eats-backend/internal/storage -> [context errors fmt io os path/filepath strings]
+github.com/Alazar12345/addis-eats-backend/internal/stream -> [crypto/rand encoding/hex errors sync sync/atomic time]
+github.com/Alazar12345/addis-eats-backend/internal/upload -> [crypto/rand encoding/hex errors image image/jpeg image/png io net/http]
+github.com/Alazar12345/addis-eats-backend/internal/user -> [errors github.com/Alazar12345/addis-eats-backend/internal/order golang.org/x/crypto/bcrypt sync]
+github.com/Alazar12345/addis-eats-backend/internal/validator -> [fmt regexp slices strings]
