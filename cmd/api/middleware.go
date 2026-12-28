@@ -5,10 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/Alazar12345/addis-eats-backend/internal/auth"
+	"github.com/Alazar12345/addis-eats-backend/internal/user"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -218,4 +221,47 @@ func (app *application) showMetrics(w http.ResponseWriter, r *http.Request) {
 	app.metrics.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, envelope{"data": snapshot})
+}
+
+const userKey contextKey = "user"
+
+func claimsFrom(r *http.Request) (auth.Claims, bool) {
+	c, ok := r.Context().Value(userKey).(auth.Claims)
+	return c, ok
+}
+
+func (app *application) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Authorization")
+
+		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || strings.TrimSpace(raw) == "" {
+			app.invalidToken(w)
+			return
+		}
+
+		claims, err := app.auth.Verify(strings.TrimSpace(raw))
+		if err != nil {
+			app.invalidToken(w)
+			return
+		}
+
+		reqLogger := loggerFrom(r).With("user_id", claims.Subject)
+		ctx := context.WithValue(r.Context(), userKey, claims)
+		ctx = context.WithValue(ctx, loggerKey, reqLogger)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (app *application) requireRole(roles ...user.Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := claimsFrom(r)
+			if !ok || !slices.Contains(roles, claims.Role) {
+				app.forbidden(w)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

@@ -1,0 +1,20 @@
+=== PathValue vs app.can ===
+4
+8
+=== MaxBytesReader body caps ===
+cmd/api/auth.go:56:	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+cmd/api/auth.go:123:	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+cmd/api/auth.go:184:	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+cmd/api/orders.go:25:	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+cmd/api/orders.go:103:	r.Body = http.MaxBytesReader(w, r.Body, 1_048_576)
+cmd/api/uploads.go:31:	r.Body = http.MaxBytesReader(w, r.Body, upload.MaxUploadBytes)
+=== DisallowUnknownFields ===
+cmd/api/auth.go:60:	dec.DisallowUnknownFields()
+cmd/api/auth.go:127:	dec.DisallowUnknownFields()
+cmd/api/auth.go:188:	dec.DisallowUnknownFields()
+cmd/api/orders.go:29:	dec.DisallowUnknownFields()
+cmd/api/orders.go:106:	dec.DisallowUnknownFields()
+=== rateLimit in routes.go ===
+17://  4. rateLimit     - Enforces a per-client token bucket (2 req/s, burst 4) and returns 429 with Retry-After when exceeded.
+45:	mux.Handle("POST /v1/auth/login", app.rateLimit(loginLimiter, 5, 12)(http.HandlerFunc(app.login)))
+63:		app.rateLimit(globalLimiter, 2, 1),

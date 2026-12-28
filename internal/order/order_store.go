@@ -99,6 +99,15 @@ func (s *memoryOrderStore) Filter(q Query) ([]Order, error) {
 
 	result := make([]Order, 0, len(s.orders))
 	for _, o := range s.orders {
+		if q.UserID != "" && o.UserID != q.UserID {
+			continue
+		}
+		if q.CourierID != "" && o.CourierID != q.CourierID {
+			continue
+		}
+		if q.RestaurantID != "" && o.RestaurantID != q.RestaurantID {
+			continue
+		}
 		if q.Status != nil && o.Status != *q.Status {
 			continue
 		}

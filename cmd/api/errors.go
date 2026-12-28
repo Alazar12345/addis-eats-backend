@@ -24,6 +24,15 @@ func (app *application) badRequest(w http.ResponseWriter, msg string) {
 	app.writeError(w, http.StatusBadRequest, msg, nil)
 }
 
+func (app *application) invalidCredentials(w http.ResponseWriter) {
+	app.writeError(w, http.StatusUnauthorized, "invalid authentication credentials", nil)
+}
+
+func (app *application) invalidToken(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	app.writeError(w, http.StatusUnauthorized, "invalid or missing authentication token", nil)
+}
+
 func (app *application) notFound(w http.ResponseWriter, msg string) {
 	app.writeError(w, http.StatusNotFound, msg, nil)
 }
@@ -60,4 +69,8 @@ func (app *application) handleError(w http.ResponseWriter, r *http.Request, err 
 	default:
 		app.serverError(w, r, err)
 	}
+}
+
+func (app *application) forbidden(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "you do not have permission to access this resource")
 }

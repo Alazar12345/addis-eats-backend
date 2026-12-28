@@ -54,6 +54,9 @@ type OrderItem struct {
 
 type Order struct {
 	ID           string      `json:"id"`
+	UserID       string      `json:"user_id,omitempty"`
+	CourierID    string      `json:"courier_id,omitempty"`
+	RestaurantID string      `json:"restaurant_id,omitempty"`
 	Phone        Phone       `json:"phone"`
 	Items        []OrderItem `json:"items"`
 	TotalSantim  int         `json:"total_santim"`
@@ -75,8 +78,11 @@ func (o Order) LogValue() slog.Value {
 }
 
 type Query struct {
-	Status *Status
-	Area   string
+	Status       *Status
+	UserID       string
+	CourierID    string
+	RestaurantID string
+	Area         string
 }
 
 // NewOrder constructs a valid Order and enforces domain invariants.
