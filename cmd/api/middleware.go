@@ -1,17 +1,17 @@
 package main
 
 import (
-	"github.com/Alazar12345/addis-eats-backend/internal/user"
-	"slices"
-	"strings"
-	"github.com/Alazar12345/addis-eats-backend/internal/auth"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/Alazar12345/addis-eats-backend/internal/auth"
+	"github.com/Alazar12345/addis-eats-backend/internal/user"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -222,6 +222,7 @@ func (app *application) showMetrics(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, envelope{"data": snapshot})
 }
+
 const userKey contextKey = "user"
 
 func claimsFrom(r *http.Request) (auth.Claims, bool) {

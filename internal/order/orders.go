@@ -78,11 +78,11 @@ func (o Order) LogValue() slog.Value {
 }
 
 type Query struct {
-	Status *Status
+	Status       *Status
 	UserID       string
 	CourierID    string
 	RestaurantID string
-	Area   string
+	Area         string
 }
 
 // NewOrder constructs a valid Order and enforces domain invariants.
