@@ -972,6 +972,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "image_url": {
+                    "type": "string"
+                },
                 "is_fasting": {
                     "type": "boolean"
                 },
@@ -983,6 +986,9 @@ const docTemplate = `{
                 },
                 "price_santim": {
                     "type": "integer"
+                },
+                "restaurant_id": {
+                    "type": "string"
                 }
             }
         },
@@ -1006,6 +1012,9 @@ const docTemplate = `{
         "order.Order": {
             "type": "object",
             "properties": {
+                "courier_id": {
+                    "type": "string"
+                },
                 "delivery_area": {
                     "type": "string"
                 },
@@ -1024,11 +1033,17 @@ const docTemplate = `{
                 "placed_at": {
                     "type": "string"
                 },
+                "restaurant_id": {
+                    "type": "string"
+                },
                 "status": {
                     "$ref": "#/definitions/order.Status"
                 },
                 "total_santim": {
                     "type": "integer"
+                },
+                "user_id": {
+                    "type": "string"
                 }
             }
         },
@@ -1100,6 +1115,14 @@ const docTemplate = `{
                 "RoleCourier",
                 "RoleRestaurant"
             ]
+        }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "description": "Enter: Bearer \u003caccess_token\u003e",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`
